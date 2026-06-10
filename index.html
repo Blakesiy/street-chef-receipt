@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>The Street Chef – Receipt Generator</title>
+
+  <!-- html2canvas: converts HTML to image (PNG export) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <!-- jsPDF: converts HTML to PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    /* =============================================
+       DESIGN TOKENS — change these to rebrand
+    ============================================= */
+    :root {
+      --brand-dark:    #1a1a1a;
+      --brand-accent:  #e85d04;   /* Street Chef orange */
+      --brand-light:   #fff8f3;
+      --brand-border:  #f0e0d6;
+      --brand-muted:   #7a7a7a;
+      --brand-success: #2d6a4f;
+      --radius:        12px;
+      --font-display:  'Georgia', serif;
+      --font-body:     'Segoe UI', system-ui, sans-serif;
+    }
+
+    /* =============================================
+       RESET & BASE
+    ============================================= */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-body);
+      background: #f5f5f5;
+      color: var(--brand-dark);
+      min-height: 100vh;
+      padding: 0 0 80px;
+    }
+
+    /* =============================================
+       APP HEADER
+    ============================================= */
+    .app-header {
+      background: var(--brand-dark);
+      color: #fff;
+      padding: 18px 20px 14px;
+      text-align: center;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 8px rgba(0,0,0,.35);
+    }
+    .app-header .logo-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    .app-header .flame { font-size: 28px; }
+    .app-header h1 {
+      font-family: var(--font-display);
+      font-size: 22px;
+      letter-spacing: .5px;
+    }
+    .app-header h1 span { color: var(--brand-accent); }
+    .app-header p {
+      font-size: 11px;
+      color: #aaa;
+      margin-top: 3px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+    }
+
+    /* =============================================
+       CARD CONTAINER
+    ============================================= */
+    .card {
+      background: #fff;
+      border-radius: var(--radius);
+      padding: 20px;
+      margin: 16px 12px 0;
+      box-shadow: 0 1px 4px rgba(0,0,0,.08);
+    }
+    .card h2 {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--brand-accent);
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* =============================================
+       FORM ELEMENTS
+    ============================================= */
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--brand-muted);
+      margin-bottom: 5px;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+    }
+    input[type="text"],
+    input[type="number"],
+    input[type="tel"] {
+      width: 100%;
+      padding: 13px 14px;
+      border: 1.5px solid #e0e0e0;
+      border-radius: 8px;
+      font-size: 16px;   /* prevents iOS zoom */
+      font-family: var(--font-body);
+      background: #fafafa;
+      transition: border-color .2s;
+      -webkit-appearance: none;
+    }
+    input:focus {
+      outline: none;
+      border-color: var(--brand-accent);
+      background: #fff;
+    }
+    .field { margin-bottom: 14px; }
+
+    /* =============================================
+       ITEM ROWS
+    ============================================= */
+    .items-list { display: flex; flex-direction: column; gap: 10px; }
+
+    .item-row {
+      display: grid;
+      grid-template-columns: 1fr 90px 38px;
+      gap: 8px;
+      align-items: center;
+      background: var(--brand-light);
+      border: 1.5px solid var(--brand-border);
+      border-radius: 8px;
+      padding: 10px 10px;
+    }
+    .item-row input { background: #fff; margin: 0; }
+    .item-row input[type="number"] { text-align: right; }
+
+    .btn-remove {
+      background: #fee2e2;
+      color: #dc2626;
+      border: none;
+      border-radius: 6px;
+      width: 38px;
+      height: 38px;
+      font-size: 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .btn-remove:active { background: #fca5a5; }
+
+    .btn-add-item {
+      width: 100%;
+      margin-top: 12px;
+      padding: 13px;
+      background: var(--brand-light);
+      border: 2px dashed var(--brand-accent);
+      border-radius: 8px;
+      color: var(--brand-accent);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-add-item:active { background: #ffe5d3; }
+
+    /* =============================================
+       TOTALS
+    ============================================= */
+    .totals-box {
+      background: var(--brand-dark);
+      border-radius: 8px;
+      padding: 16px;
+      color: #fff;
+      margin-top: 14px;
+    }
+    .totals-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 14px;
+      padding: 4px 0;
+    }
+    .totals-row.grand {
+      border-top: 1px solid #444;
+      margin-top: 8px;
+      padding-top: 10px;
+      font-size: 20px;
+      font-weight: 700;
+    }
+    .totals-row.grand span:last-child { color: var(--brand-accent); }
+
+    /* =============================================
+       ACTION BUTTONS
+    ============================================= */
+    .actions { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+
+    .btn {
+      width: 100%;
+      padding: 15px;
+      border: none;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      letter-spacing: .3px;
+      transition: opacity .15s, transform .1s;
+    }
+    .btn:active { opacity: .85; transform: scale(.98); }
+
+    .btn-preview  { background: var(--brand-accent); color: #fff; }
+    .btn-pdf      { background: #1e3a5f; color: #fff; }
+    .btn-png      { background: #166534; color: #fff; }
+    .btn-whatsapp { background: #25d366; color: #fff; }
+    .btn-reset    { background: #f3f4f6; color: #374151; border: 1.5px solid #e5e7eb; }
+
+    /* =============================================
+       RECEIPT PREVIEW MODAL
+    ============================================= */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.7);
+      z-index: 200;
+      overflow-y: auto;
+      padding: 20px 12px 40px;
+    }
+    .modal-overlay.open { display: block; }
+
+    .modal-close {
+      position: sticky;
+      top: 0;
+      left: 0;
+      width: 100%;
+      display: flex;
+      justify-content: flex-end;
+      z-index: 10;
+      margin-bottom: 10px;
+    }
+    .modal-close button {
+      background: #fff;
+      border: none;
+      border-radius: 50%;
+      width: 36px;
+      height: 36px;
+      font-size: 20px;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,.3);
+    }
+
+    /* =============================================
+       RECEIPT PAPER (for preview + export)
+    ============================================= */
+    #receipt-paper {
+      background: #fff;
+      width: 100%;
+      max-width: 380px;
+      margin: 0 auto;
+      padding: 28px 24px;
+      border-radius: 4px;
+      box-shadow: 0 4px 24px rgba(0,0,0,.2);
+      font-family: var(--font-body);
+    }
+
+    .receipt-header { text-align: center; margin-bottom: 20px; }
+    .receipt-logo-area {
+      width: 70px;
+      height: 70px;
+      background: var(--brand-dark);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      margin: 0 auto 10px;
+    }
+    .receipt-biz-name {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: .5px;
+    }
+    .receipt-biz-name span { color: var(--brand-accent); }
+    .receipt-tagline {
+      font-size: 11px;
+      color: var(--brand-muted);
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      margin-top: 2px;
+    }
+
+    .receipt-divider {
+      border: none;
+      border-top: 1.5px dashed #ccc;
+      margin: 14px 0;
+    }
+
+    .receipt-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--brand-muted);
+      margin-bottom: 4px;
+    }
+    .receipt-meta strong { color: var(--brand-dark); }
+
+    .receipt-customer {
+      font-size: 13px;
+      margin: 10px 0 0;
+    }
+    .receipt-customer strong { color: var(--brand-accent); }
+
+    /* Items table */
+    .receipt-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      margin: 14px 0 10px;
+    }
+    .receipt-table thead tr {
+      background: var(--brand-dark);
+      color: #fff;
+    }
+    .receipt-table thead th {
+      padding: 7px 8px;
+      text-align: left;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+    }
+    .receipt-table thead th:last-child { text-align: right; }
+    .receipt-table tbody tr:nth-child(even) { background: #f9f9f9; }
+    .receipt-table tbody td {
+      padding: 8px 8px;
+      border-bottom: 1px solid #f0f0f0;
+    }
+    .receipt-table tbody td:last-child { text-align: right; font-weight: 600; }
+
+    /* Totals section */
+    .receipt-totals { margin-top: 4px; }
+    .receipt-total-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      padding: 3px 0;
+      color: var(--brand-muted);
+    }
+    .receipt-total-row.grand-total {
+      background: var(--brand-dark);
+      color: #fff;
+      padding: 10px 10px;
+      border-radius: 6px;
+      margin-top: 8px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .receipt-total-row.grand-total span:last-child { color: var(--brand-accent); }
+
+    .receipt-footer {
+      text-align: center;
+      margin-top: 18px;
+      font-size: 11px;
+      color: var(--brand-muted);
+      line-height: 1.6;
+    }
+    .receipt-footer strong { color: var(--brand-dark); display: block; font-size: 13px; margin-bottom: 4px; }
+
+    /* Modal export buttons */
+    .modal-actions {
+      max-width: 380px;
+      margin: 16px auto 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* =============================================
+       TOAST NOTIFICATION
+    ============================================= */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: var(--brand-dark);
+      color: #fff;
+      padding: 12px 22px;
+      border-radius: 30px;
+      font-size: 14px;
+      font-weight: 600;
+      z-index: 9999;
+      transition: transform .3s ease;
+      white-space: nowrap;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+
+    /* =============================================
+       LOADING SPINNER (for PDF/PNG export)
+    ============================================= */
+    .spinner-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.5);
+      z-index: 9000;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      color: #fff;
+      font-size: 14px;
+      gap: 12px;
+    }
+    .spinner-overlay.show { display: flex; }
+    .spinner {
+      width: 42px; height: 42px;
+      border: 4px solid #ffffff44;
+      border-top-color: var(--brand-accent);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* =============================================
+       UTILITY
+    ============================================= */
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+
+  </style>
+</head>
+<body>
+
+<!-- =============================================
+     APP HEADER
+============================================= -->
+<header class="app-header">
+  <div class="logo-row">
+    <span class="flame">🔥</span>
+    <h1>The Street <span>Chef</span></h1>
+  </div>
+  <p>Receipt Generator</p>
+</header>
+
+<!-- =============================================
+     FORM SECTION
+============================================= -->
+<main>
+
+  <!-- Customer Info -->
+  <div class="card">
+    <h2>📋 Customer Details</h2>
+    <div class="field">
+      <label for="customer-phone">Customer Phone Number</label>
+      <input type="tel" id="customer-phone" placeholder="e.g. 0800 000 0000" inputmode="tel" />
+    </div>
+    <div class="field">
+      <label for="customer-name">Customer Name (optional)</label>
+      <input type="text" id="customer-name" placeholder="e.g. John Doe" />
+    </div>
+  </div>
+
+  <!-- Order Items -->
+  <div class="card">
+    <h2>🍽️ Order Items</h2>
+    <div class="items-list" id="items-list">
+      <!-- rows injected by JS -->
+    </div>
+    <button class="btn-add-item" id="btn-add-item" onclick="addItem()">
+      <span>＋</span> Add Item
+    </button>
+  </div>
+
+  <!-- Totals -->
+  <div class="card">
+    <h2>💰 Order Summary</h2>
+    <div class="totals-box">
+      <div class="totals-row">
+        <span>Subtotal</span>
+        <span id="subtotal-display">₦0.00</span>
+      </div>
+      <div class="totals-row">
+        <span>Items</span>
+        <span id="items-count-display">0</span>
+      </div>
+      <div class="totals-row grand">
+        <span>TOTAL</span>
+        <span id="total-display">₦0.00</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Actions -->
+  <div class="card">
+    <h2>⚡ Actions</h2>
+    <div class="actions">
+      <button class="btn btn-preview" onclick="openPreview()">
+        👁️ Preview Receipt
+      </button>
+      <button class="btn btn-pdf" onclick="exportPDF()">
+        📄 Download PDF
+      </button>
+      <button class="btn btn-png" onclick="exportPNG()">
+        🖼️ Save as Image (PNG)
+      </button>
+      <button class="btn btn-whatsapp" onclick="shareWhatsApp()">
+        💬 Share via WhatsApp
+      </button>
+      <button class="btn btn-reset" onclick="resetForm()">
+        🔄 New Receipt
+      </button>
+    </div>
+  </div>
+
+</main>
+
+<!-- =============================================
+     RECEIPT PREVIEW MODAL
+============================================= -->
+<div class="modal-overlay" id="preview-modal">
+  <div class="modal-close">
+    <button onclick="closePreview()" aria-label="Close preview">✕</button>
+  </div>
+
+  <!-- This div is what gets exported to PDF/PNG -->
+  <div id="receipt-paper">
+    <!-- Injected by buildReceipt() -->
+  </div>
+
+  <div class="modal-actions">
+    <button class="btn btn-pdf" onclick="exportPDF()">📄 Download PDF</button>
+    <button class="btn btn-png" onclick="exportPNG()">🖼️ Save as Image</button>
+    <button class="btn btn-whatsapp" onclick="shareWhatsApp()">💬 Share via WhatsApp</button>
+    <button class="btn btn-reset" onclick="closePreview()">✕ Close</button>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<!-- SPINNER -->
+<div class="spinner-overlay" id="spinner">
+  <div class="spinner"></div>
+  <span id="spinner-label">Generating…</span>
+</div>
+
+<!-- =============================================
+     JAVASCRIPT
+============================================= -->
+<script>
+  // ─── STATE ────────────────────────────────────
+  let itemCount = 0;
+
+  // ─── INIT ─────────────────────────────────────
+  window.addEventListener('DOMContentLoaded', () => {
+    addItem(); // start with one blank item row
+  });
+
+  // ─── RECEIPT NUMBER ───────────────────────────
+  function generateReceiptNumber() {
+    const stored = parseInt(localStorage.getItem('sc_receipt_counter') || '1000', 10);
+    const next = stored + 1;
+    localStorage.setItem('sc_receipt_counter', next);
+    return 'SC-' + String(next).padStart(5, '0');
+  }
+
+  // ─── DATE HELPERS ─────────────────────────────
+  function todayFormatted() {
+    const d = new Date();
+    return d.toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' });
+  }
+
+  function timeFormatted() {
+    return new Date().toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' });
+  }
+
+  // ─── CURRENCY FORMAT ──────────────────────────
+  function fmt(n) {
+    return '₦' + Number(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+
+  // ─── ADD ITEM ROW ─────────────────────────────
+  function addItem() {
+    itemCount++;
+    const id = 'item-' + itemCount;
+    const row = document.createElement('div');
+    row.className = 'item-row';
+    row.id = id;
+    row.innerHTML = `
+      <input type="text"   placeholder="Item name"   class="item-name"  oninput="recalculate()" aria-label="Item name" />
+      <input type="number" placeholder="₦ Price"     class="item-price" oninput="recalculate()" min="0" step="0.01" inputmode="decimal" aria-label="Item price" />
+      <button class="btn-remove" onclick="removeItem('${id}')" aria-label="Remove item">✕</button>
+    `;
+    document.getElementById('items-list').appendChild(row);
+    // Focus the name field of the new row
+    row.querySelector('.item-name').focus();
+    recalculate();
+  }
+
+  // ─── REMOVE ITEM ROW ─────────────────────────
+  function removeItem(id) {
+    const el = document.getElementById(id);
+    if (el) {
+      el.style.opacity = '0';
+      el.style.transform = 'translateX(40px)';
+      el.style.transition = 'all .2s';
+      setTimeout(() => { el.remove(); recalculate(); }, 200);
+    }
+  }
+
+  // ─── RECALCULATE TOTALS ───────────────────────
+  function recalculate() {
+    const prices = [...document.querySelectorAll('.item-price')]
+      .map(i => parseFloat(i.value) || 0);
+    const subtotal = prices.reduce((a, b) => a + b, 0);
+    const count = prices.filter(p => p > 0).length;
+
+    document.getElementById('subtotal-display').textContent = fmt(subtotal);
+    document.getElementById('total-display').textContent    = fmt(subtotal);
+    document.getElementById('items-count-display').textContent = count;
+  }
+
+  // ─── COLLECT FORM DATA ────────────────────────
+  function collectData() {
+    const phone = document.getElementById('customer-phone').value.trim() || 'Walk-in Customer';
+    const name  = document.getElementById('customer-name').value.trim();
+
+    const rows = document.querySelectorAll('.item-row');
+    const items = [];
+    rows.forEach(row => {
+      const itemName  = row.querySelector('.item-name').value.trim();
+      const itemPrice = parseFloat(row.querySelector('.item-price').value) || 0;
+      if (itemName || itemPrice > 0) {
+        items.push({ name: itemName || 'Unnamed Item', price: itemPrice });
+      }
+    });
+
+    const subtotal = items.reduce((a, b) => a + b.price, 0);
+    return { phone, name, items, subtotal, total: subtotal };
+  }
+
+  // ─── BUILD RECEIPT HTML ───────────────────────
+  function buildReceipt() {
+    const data = collectData();
+    const receiptNo = generateReceiptNumber();
+    const date = todayFormatted();
+    const time = timeFormatted();
+
+    let itemsHTML = data.items.map((item, i) => `
+      <tr>
+        <td>${i + 1}. ${item.name}</td>
+        <td style="text-align:right">${fmt(item.price)}</td>
+      </tr>
+    `).join('');
+
+    if (data.items.length === 0) {
+      itemsHTML = `<tr><td colspan="2" style="text-align:center;color:#999;padding:16px">No items added</td></tr>`;
+    }
+
+    document.getElementById('receipt-paper').innerHTML = `
+      <div class="receipt-header">
+        <div class="receipt-logo-area">🔥</div>
+        <div class="receipt-biz-name">The Street <span>Chef</span></div>
+        <div class="receipt-tagline">Street Food · Made Fresh · Served Hot</div>
+      </div>
+
+      <hr class="receipt-divider" />
+
+      <div class="receipt-meta">
+        <div>Receipt No: <strong>${receiptNo}</strong></div>
+        <div>${date} · ${time}</div>
+      </div>
+      <div class="receipt-customer">
+        Customer: <strong>${data.name || data.phone}</strong>
+        ${data.name ? `<span style="color:#999;font-size:11px"> · ${data.phone}</span>` : ''}
+      </div>
+
+      <hr class="receipt-divider" />
+
+      <table class="receipt-table">
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th style="text-align:right">Price</th>
+          </tr>
+        </thead>
+        <tbody>${itemsHTML}</tbody>
+      </table>
+
+      <div class="receipt-totals">
+        <div class="receipt-total-row">
+          <span>Subtotal (${data.items.length} item${data.items.length !== 1 ? 's' : ''})</span>
+          <span>${fmt(data.subtotal)}</span>
+        </div>
+        <div class="receipt-total-row grand-total">
+          <span>TOTAL DUE</span>
+          <span>${fmt(data.total)}</span>
+        </div>
+      </div>
+
+      <hr class="receipt-divider" />
+
+      <div class="receipt-footer">
+        <strong>Thank you for your order! 🔥</strong>
+        Questions? WhatsApp us or call your chef.<br/>
+        <span style="color:#e85d04">The Street Chef</span> — Eat Bold, Eat Fresh
+      </div>
+    `;
+  }
+
+  // ─── OPEN PREVIEW ─────────────────────────────
+  function openPreview() {
+    buildReceipt();
+    document.getElementById('preview-modal').classList.add('open');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closePreview() {
+    document.getElementById('preview-modal').classList.remove('open');
+    document.body.style.overflow = '';
+  }
+
+  // ─── SHOW SPINNER ─────────────────────────────
+  function showSpinner(msg) {
+    document.getElementById('spinner-label').textContent = msg || 'Generating…';
+    document.getElementById('spinner').classList.add('show');
+  }
+  function hideSpinner() {
+    document.getElementById('spinner').classList.remove('show');
+  }
+
+  // ─── TOAST ────────────────────────────────────
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 3000);
+  }
+
+  // ─── EXPORT PDF ───────────────────────────────
+  async function exportPDF() {
+    buildReceipt();
+    showSpinner('Creating PDF…');
+    await new Promise(r => setTimeout(r, 100)); // let DOM settle
+
+    try {
+      const { jsPDF } = window.jspdf;
+      const el = document.getElementById('receipt-paper');
+      const canvas = await html2canvas(el, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF({ unit: 'px', format: [canvas.width / 2, canvas.height / 2] });
+      pdf.addImage(imgData, 'PNG', 0, 0, canvas.width / 2, canvas.height / 2);
+
+      const data = collectData();
+      const filename = `StreetChef_Receipt_${data.phone.replace(/\s/g,'')}_${Date.now()}.pdf`;
+      pdf.save(filename);
+      showToast('✅ PDF saved!');
+    } catch(e) {
+      console.error(e);
+      showToast('❌ PDF failed. Try image instead.');
+    } finally {
+      hideSpinner();
+    }
+  }
+
+  // ─── EXPORT PNG ───────────────────────────────
+  async function exportPNG() {
+    buildReceipt();
+    showSpinner('Saving image…');
+    await new Promise(r => setTimeout(r, 100));
+
+    try {
+      const el = document.getElementById('receipt-paper');
+      const canvas = await html2canvas(el, { scale: 3, useCORS: true, backgroundColor: '#ffffff' });
+      const link = document.createElement('a');
+      const data = collectData();
+      link.download = `StreetChef_Receipt_${data.phone.replace(/\s/g,'')}_${Date.now()}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast('✅ Image saved!');
+    } catch(e) {
+      console.error(e);
+      showToast('❌ Image export failed.');
+    } finally {
+      hideSpinner();
+    }
+  }
+
+  // ─── SHARE VIA WHATSAPP ───────────────────────
+  function shareWhatsApp() {
+    const data = collectData();
+    const lines = data.items.map((item, i) => `${i+1}. ${item.name} — ${fmt(item.price)}`).join('\n');
+    const msg = encodeURIComponent(
+      `🔥 *The Street Chef — Receipt*\n` +
+      `📅 ${todayFormatted()}\n` +
+      `👤 ${data.name || data.phone}\n\n` +
+      `*ORDER:*\n${lines}\n\n` +
+      `━━━━━━━━━━━━━━\n` +
+      `💰 *TOTAL: ${fmt(data.total)}*\n\n` +
+      `_Thank you for your order! Eat Bold, Eat Fresh 🔥_`
+    );
+    window.open(`https://wa.me/?text=${msg}`, '_blank');
+  }
+
+  // ─── RESET FORM ───────────────────────────────
+  function resetForm() {
+    if (!confirm('Start a new receipt? This will clear all items.')) return;
+    document.getElementById('customer-phone').value = '';
+    document.getElementById('customer-name').value  = '';
+    document.getElementById('items-list').innerHTML = '';
+    itemCount = 0;
+    addItem();
+    recalculate();
+    closePreview();
+    showToast('✅ New receipt started!');
+  }
+
+  // Close modal when tapping backdrop
+  document.getElementById('preview-modal').addEventListener('click', function(e) {
+    if (e.target === this) closePreview();
+  });
+</script>
+</body>
+</html>
